@@ -101,24 +101,27 @@ def paired_log_bootstrap(
 
     def metrics_from(stacked, mult):
         acc = {m: 0.0 for m in METRICS}
-        n_used = 0
+        counts = {m: 0 for m in METRICS}
         for p in prompts:
             li, cols = stacked[p]
             w = mult[li].astype(np.float64)
             if not w.any():
                 continue  # none of the prompt's logs are in this resample
-            n_used += 1
             for key, name in (("temporal", "HOTA-Temporal"), ("track", "HOTA-Track")):
                 tp, fn, fp, at = np.split(w @ cols[key], 4)
                 ass = at / np.maximum(1, tp)
                 det = tp / np.maximum(1, tp + fn + fp)
                 acc[name] += max(0.0, float(np.mean(np.sqrt(det * ass))))
+                counts[name] += 1
             for key, name in (("ts", "Timestamp BA"), ("log", "Log BA")):
                 tp, fp, tn, fn = w @ cols[key]
-                tpr = tp / (tp + fn) if tp + fn else 1.0
-                tnr = tn / (tn + fp) if tn + fp else 1.0
-                acc[name] += (tpr + tnr) / 2
-        return {m: 100 * v / max(n_used, 1) for m, v in acc.items()}
+                # Skip prompts missing either class in this resample so an all-positive
+                # baseline does not receive a free TNR=1.0 when its negative logs drop out.
+                if (tp + fn) == 0 or (tn + fp) == 0:
+                    continue
+                acc[name] += (tp / (tp + fn) + tn / (tn + fp)) / 2
+                counts[name] += 1
+        return {m: 100 * acc[m] / max(counts[m], 1) for m in METRICS}
 
     n = len(logs)
     ones = np.ones(n, dtype=np.int64)

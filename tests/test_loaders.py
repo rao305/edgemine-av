@@ -312,5 +312,10 @@ def test_real_av2_log_schemas_and_projection():
         from PIL import Image
 
         assert Image.open(frames[0][1]).size == (1550, 2048)
-        ct, _ = av2.nearest_camera_frame(frames, int(lidar_ts[len(lidar_ts) // 2]))
-        assert abs(ct - int(lidar_ts[len(lidar_ts) // 2])) < 50_000_000
+        # Camera frames may be a 2 Hz subset (nearest frame per evaluation timestamp), so
+        # check the alignment against the nearest 2 Hz evaluation timestamp.
+        eval_ts = lidar_ts[::5]
+        mid = int(lidar_ts[len(lidar_ts) // 2])
+        ref = int(eval_ts[np.argmin(np.abs(eval_ts - mid))])
+        ct, _ = av2.nearest_camera_frame(frames, ref)
+        assert abs(ct - ref) < 50_000_000

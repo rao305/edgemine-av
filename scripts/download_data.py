@@ -11,6 +11,7 @@ Examples
     python scripts/download_data.py logs --split val
     python scripts/download_data.py camera --split val --logs 2          # first 2 val logs, all frames
     python scripts/download_data.py camera --split val --stride 10        # ~2 Hz subset of every log
+    python scripts/download_data.py camera --split val --eval-timestamps  # nearest frame per 2 Hz eval timestamp
     python scripts/download_data.py verify
 """
 
@@ -153,6 +154,29 @@ def cmd_logs(args) -> None:
     print(download_many(jobs))
 
 
+def eval_timestamps(log_dir: Path, stride: int = 5) -> list[int]:
+    """Sorted unique lidar timestamps of a log, keeping every stride-th (2 Hz at stride 5)."""
+    import pandas as pd
+
+    ts = pd.read_feather(log_dir / "annotations.feather", columns=["timestamp_ns"])["timestamp_ns"]
+    return sorted(int(t) for t in ts.unique())[::stride]
+
+
+def nearest_frames(frames: list[tuple[str, int, str]], timestamps: list[int]) -> list:
+    """Pick, for each timestamp, the camera object whose file timestamp is closest to it."""
+    from bisect import bisect_left
+
+    keyed = sorted((int(Path(k).stem), (k, s, e)) for k, s, e in frames)
+    cam_ts = [t for t, _ in keyed]
+    picked = {}
+    for t in timestamps:
+        i = bisect_left(cam_ts, t)
+        cands = [j for j in (i - 1, i) if 0 <= j < len(keyed)]
+        j = min(cands, key=lambda c: abs(cam_ts[c] - t))
+        picked[keyed[j][0]] = keyed[j][1]
+    return [picked[k] for k in sorted(picked)]
+
+
 def cmd_camera(args) -> None:
     logs = val_log_ids(args.data_dir, args.split)
     if args.log_ids:
@@ -164,6 +188,9 @@ def cmd_camera(args) -> None:
     for log_id in logs:
         prefix = f"{SENSOR_PREFIX}{args.split}/{log_id}/sensors/cameras/{args.camera}/"
         frames = sorted(list_objects(prefix), key=lambda x: x[0])
+        if args.eval_timestamps:
+            eval_ts = eval_timestamps(args.data_dir / "av2" / args.split / log_id)
+            frames = nearest_frames(frames, eval_ts)
         for key, size, etag in frames[:: args.stride]:
             dest = args.data_dir / "av2" / args.split / log_id / "sensors/cameras" / args.camera
             jobs.append((key, dest / key.rsplit("/", 1)[1], size, etag))
@@ -219,6 +246,11 @@ def main() -> None:
     p.add_argument("--logs", type=int, default=0, help="only the first N logs")
     p.add_argument("--log-ids", nargs="*", default=None)
     p.add_argument("--stride", type=int, default=1, help="keep every k-th frame (10 ~ 2 Hz)")
+    p.add_argument(
+        "--eval-timestamps",
+        action="store_true",
+        help="keep the frame nearest to each 2 Hz evaluation timestamp instead of striding",
+    )
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_camera)
 

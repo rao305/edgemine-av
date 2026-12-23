@@ -1,0 +1,93 @@
+{
+  "split": "refav_val",
+  "camera": "ring_front_center",
+  "frame_rate_hz": 2,
+  "num_clips": 8,
+  "total_bytes": 2976475,
+  "clips": [
+    {
+      "clip_id": "cut_in_4e3fedbb",
+      "source": "proactive",
+      "family": "cut_in",
+      "log_id": "4e3fedbb-847c-3d5b-8a62-c9ff84550985",
+      "headline": "Cut-in by a car",
+      "camera_visible": true,
+      "num_frames": 13,
+      "bytes": 476869
+    },
+    {
+      "clip_id": "hard_brake_de9cf513",
+      "source": "proactive",
+      "family": "hard_brake",
+      "log_id": "de9cf513-a0cd-3389-bc79-3f9f6f261317",
+      "headline": "Hard braking by the ego vehicle",
+      "camera_visible": true,
+      "num_frames": 10,
+      "bytes": 325988
+    },
+    {
+      "clip_id": "close_vru_335aabef",
+      "source": "proactive",
+      "family": "close_vru",
+      "log_id": "335aabef-269e-3211-a99d-2c3a3a8f8475",
+      "headline": "Wheeled rider passing close to the ego vehicle",
+      "camera_visible": false,
+      "num_frames": 10,
+      "bytes": 352488
+    },
+    {
+      "clip_id": "unprotected_turn_44adf4c4",
+      "source": "proactive",
+      "family": "unprotected_turn",
+      "log_id": "44adf4c4-6064-362f-94d3-323ed42cfda9",
+      "headline": "Unprotected turn across traffic",
+      "camera_visible": true,
+      "num_frames": 15,
+      "bytes": 478576
+    },
+    {
+      "clip_id": "lane_change_6aaf5b08",
+      "source": "proactive",
+      "family": "lane_change",
+      "log_id": "6aaf5b08-9f84-3a2e-8a32-2e50e5e11a3c",
+      "headline": "Lane change by a bus",
+      "camera_visible": true,
+      "num_frames": 10,
+      "bytes": 280733
+    },
+    {
+      "clip_id": "low_ttc_76916359",
+      "source": "proactive",
+      "family": "low_ttc",
+      "log_id": "76916359-96f4-3274-81fe-bb145d497c11",
+      "headline": "Low time-to-collision with a car",
+      "camera_visible": true,
+      "num_frames": 10,
+      "bytes": 258260
+    },
+    {
+      "clip_id": "refav_0b86f508_bicycle_facing_traffic",
+      "source": "query",
+      "family": "refav_query",
+      "prompt": "bicycle facing toward moving traffic",
+      "log_id": "0b86f508-5df9-4a46-bc59-5b9536dbde9f",
+      "headline": "Query match: bicycle facing toward moving traffic",
+      "camera_visible": true,
+      "referred_objects": 3,
+      "num_frames": 15,
+      "bytes": 501389
+    },
+    {
+      "clip_id": "refav_d1395998_pedestrian_facing_bus",
+      "source": "query",
+      "family": "refav_query",
+      "prompt": "pedestrian facing toward the bus",
+      "log_id": "d1395998-7e8a-417d-91e9-5ca6ec045ee1",
+      "headline": "Query match: pedestrian facing toward the bus",
+      "camera_visible": true,
+      "referred_objects": 2,
+      "num_frames": 10,
+      "bytes": 302172
+    }
+  ]
+}

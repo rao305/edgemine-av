@@ -6,7 +6,7 @@ Status: frozen at CP0. Any later change is recorded in the changelog at the end,
 
 RefAV / Argoverse 2 Scenario Mining (CVPR 2026), built on the Argoverse 2 Sensor dataset.
 Both are public on the `argoverse` S3 bucket and can be read anonymously over HTTPS, with no
-account, login or approval. License: CC BY-NC-SA 4.0. Data is not redistributed in this repository.
+account, login or approval. License: CC BY-NC-SA 4.0. Raw Argoverse 2 logs are not redistributed in this repository; 8 downsampled preview clips (`viewer/clips/`) and 2 preview GIFs (`docs/figures/`) are bundled with attribution under CC BY-NC-SA 4.0 for non-commercial demo replay.
 
 - Scenario mining add-on: `s3://argoverse/tasks/scenario_mining/`
 - Sensor logs: `s3://argoverse/datasets/av2/sensor/val/<log_id>/`

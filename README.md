@@ -63,3 +63,5 @@ python3 -m http.server -d viewer 8000   # open http://localhost:8000
 - Latency has a heavy tail: hybrid p99 is about 2.5 s, although p95 stays well under the 1 s target.
 
 Details: [technical report](docs/report.md) and [evaluation protocol](docs/protocol.md).
+
+*Preview clips and GIFs derived from the Argoverse 2 Sensor dataset (CC BY-NC-SA 4.0).*

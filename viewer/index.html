@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>EdgeMine AV clip explorer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark"></span>
+    <div>
+      <h1>EdgeMine AV <span>clip explorer</span></h1>
+      <p>Real Argoverse 2 front-center video, synced 3D tracks and HD map, with incident triage cards</p>
+    </div>
+  </div>
+  <div class="topbar-meta" id="topbarMeta"></div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar" aria-label="Curated clips">
+    <div class="sidebar-head">
+      <span>Curated clips</span>
+      <span class="muted" id="clipCount"></span>
+    </div>
+    <div class="clip-list" id="clipList" role="listbox" aria-label="Clip list"></div>
+    <div class="legend">
+      <span><i class="sw primary"></i>primary</span>
+      <span><i class="sw related"></i>related</span>
+      <span><i class="sw other"></i>other tracks</span>
+      <span><i class="sw ego"></i>ego vehicle</span>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <h2 id="clipTitle">Loading clips…</h2>
+        <p class="muted" id="clipSub"></p>
+      </div>
+      <div class="stage-tools">
+        <label class="toggle"><input type="checkbox" id="showPrimary" checked> primary / related boxes</label>
+        <label class="toggle"><input type="checkbox" id="showOther"> other tracks</label>
+        <div class="seg" role="group" aria-label="BEV frame">
+          <button type="button" id="modeEgo" class="active" data-mode="ego">Ego-centered</button>
+          <button type="button" id="modeCity" data-mode="city">City frame</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panels">
+      <figure class="panel camera-panel">
+        <figcaption>
+          <span>Front-center camera <span class="muted">ring_front_center</span></span>
+          <span class="muted" id="camInfo"></span>
+        </figcaption>
+        <div class="camera-wrap" id="cameraWrap">
+          <img id="cameraImg" alt="Front-center camera frame">
+          <canvas id="cameraCanvas"></canvas>
+          <div class="peak-tag" id="peakTag" hidden>peak frame</div>
+          <div class="fov-tag" id="fovTag" hidden>primary not in front-camera view</div>
+        </div>
+      </figure>
+
+      <figure class="panel bev-panel">
+        <figcaption>
+          <span>Bird's-eye view <span class="muted" id="bevFrameLabel">ego-centered</span></span>
+          <span class="muted" id="bevInfo"></span>
+        </figcaption>
+        <div class="bev-wrap" id="bevWrap">
+          <canvas id="bevCanvas"></canvas>
+        </div>
+      </figure>
+    </div>
+
+    <div class="controls">
+      <div class="buttons">
+        <button type="button" id="prevBtn" title="Previous frame (Left arrow)" aria-label="Previous frame">&#9664;&#9664;</button>
+        <button type="button" id="playBtn" title="Play / pause (Space)" aria-label="Play">&#9654;</button>
+        <button type="button" id="nextBtn" title="Next frame (Right arrow)" aria-label="Next frame">&#9654;&#9654;</button>
+      </div>
+      <div class="timeline" id="timeline">
+        <input type="range" id="scrubber" min="0" max="0" value="0" step="1" aria-label="Timeline">
+        <div class="peak-marker" id="peakMarker" title="Peak frame"></div>
+        <div class="ticks" id="ticks"></div>
+      </div>
+      <div class="frame-readout" id="frameReadout"></div>
+      <div class="seg speed" role="group" aria-label="Playback speed">
+        <button type="button" data-speed="0.5">0.5x</button>
+        <button type="button" data-speed="1" class="active">1x</button>
+        <button type="button" data-speed="2">2x</button>
+      </div>
+    </div>
+
+    <section class="triage" id="triage" aria-label="Incident triage card"></section>
+  </section>
+</main>
+
+<footer class="footer muted">
+  Argoverse 2 Sensor and RefAV data, CC BY-NC-SA 4.0. Clips are sampled at 2 Hz, the RefAV evaluation rate. Keyboard: Space play/pause, Left/Right step.
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -339,13 +339,26 @@ def score_thresholds_for_prompt(
 
 
 def _filter_scores(seqs: Sequences, thresholds: dict[str, float]) -> Sequences:
+    # Group thresholds by prompt once, then test each object against its own prompt's
+    # threshold instead of scanning every prompt for every frame.
+    by_prompt: dict[str, list[float]] = defaultdict(list)
+    for name, thr in thresholds.items():
+        by_prompt[name].append(thr)
     out = {}
     for k, frames in seqs.items():
         new = []
         for f in frames:
+            names = f["name"]
+            scores = f["score"]
             keep = np.zeros(len(f["track_id"]), dtype=bool)
-            for name, thr in thresholds.items():
-                keep |= (f["name"] == name) & (f["score"] >= thr)
+            if len(keep):
+                for name in np.unique(names):
+                    thrs = by_prompt.get(name)
+                    if not thrs:
+                        continue
+                    sel = names == name
+                    for thr in thrs:
+                        keep |= sel & (scores >= thr)
             new.append(_index_frame(f, keep))
         out[k] = new
     return out
@@ -379,6 +392,13 @@ def _contains_tracking(predictions: Sequences) -> bool:
             if "track_id" in f and isinstance(f["track_id"], np.ndarray) and len(f["track_id"]) > 0:
                 return True
     return False
+
+
+def _group_by_prompt(seqs: Sequences) -> dict[str, Sequences]:
+    out: dict[str, Sequences] = defaultdict(dict)
+    for k, v in seqs.items():
+        out[_prompt(k)][k] = v
+    return out
 
 
 def _mean(d: dict[str, float]) -> float:
@@ -424,13 +444,16 @@ def evaluate(
     prompts = sorted({_prompt(k) for k in gt_t})
     candidates = {p: score_thresholds_for_prompt(gt_t, pr_t, p) for p in prompts}
 
+    # Each prompt is scored independently: the HOTA of a prompt only depends on the
+    # sequences and the score threshold of that prompt, so the sweep runs per prompt.
+    gt_by_p = _group_by_prompt(gt_t)
+    pr_by_p = _group_by_prompt(pr_t)
     best_thr, best_hota = {}, {}
     for p in prompts:
         vals = []
         for ti in range(NUM_SCORE_THRESHOLDS):
-            thr = {q: candidates[q][ti] for q in prompts}
-            filtered = _filter_scores(pr_t, thr)
-            vals.append(hota_by_prompt(filtered, gt_t).get(p, 0.0))
+            filtered = _filter_scores(pr_by_p.get(p, {}), {p: candidates[p][ti]})
+            vals.append(hota_by_prompt(filtered, gt_by_p[p]).get(p, 0.0))
         j = int(np.argmax(vals))
         best_thr[p] = candidates[p][j]
         best_hota[p] = max(0.0, float(np.max(vals)))
@@ -445,12 +468,14 @@ def evaluate(
     gt_f = classify_referred_objects(referred_full_tracks(labels_f))
     pr_f = classify_referred_objects(referred_full_tracks(preds_f))
     cand_f = {p: score_thresholds_for_prompt(gt_f, pr_f, p) for p in prompts}
+    gt_f_by_p = _group_by_prompt(gt_f)
+    pr_f_by_p = _group_by_prompt(pr_f)
     hota_track = {}
     for p in prompts:
         vals = []
         for ti in range(NUM_SCORE_THRESHOLDS):
-            thr = {q: cand_f[q][ti] for q in prompts}
-            vals.append(hota_by_prompt(_filter_scores(pr_f, thr), gt_f).get(p, 0.0))
+            filtered = _filter_scores(pr_f_by_p.get(p, {}), {p: cand_f[p][ti]})
+            vals.append(hota_by_prompt(filtered, gt_f_by_p[p]).get(p, 0.0))
         hota_track[p] = max(0.0, float(np.max(vals)))
 
     for p in prompts:
@@ -497,3 +522,146 @@ def paired_bootstrap_ci(
         stats[b] = statistic([units[i] for i in idx])
     lo, hi = np.percentile(stats, [100 * alpha / 2, 100 * (1 - alpha / 2)])
     return point, float(lo), float(hi)
+
+
+# --------------------------------------------------------------------------- per-pair components
+
+METRICS = ("HOTA-Temporal", "HOTA-Track", "Timestamp BA", "Log BA")
+
+
+def _sequence_hota(gt_frames: list[dict], pr_frames: list[dict], prompt: str) -> dict:
+    """HOTA statistics of one (log, prompt) sequence (same computation as hota_by_prompt)."""
+    gt_ids, pr_ids, sims = [], [], []
+    gt_map: dict = {}
+    pr_map: dict = {}
+    for gf, pf in zip(gt_frames, pr_frames, strict=True):
+        gm = gf["name"] == prompt
+        pm = pf["name"] == prompt
+        gt_ids.append(
+            np.array([gt_map.setdefault(t, len(gt_map)) for t in gf["track_id"][gm]], dtype=int)
+        )
+        pr_ids.append(
+            np.array([pr_map.setdefault(t, len(pr_map)) for t in pf["track_id"][pm]], dtype=int)
+        )
+        sims.append(center_similarity(gf["translation_m"][gm], pf["translation_m"][pm]))
+    return _hota_sequence(gt_ids, pr_ids, sims, len(gt_map), len(pr_map))
+
+
+def pair_components(
+    predictions: Sequences,
+    labels: Sequences,
+    max_range_m: float = MAX_RANGE_M,
+    roi_filter: Callable[[Sequences], Sequences] | None = None,
+) -> dict[tuple[str, str], dict]:
+    """Per-(log, prompt) statistics that reproduce evaluate() and allow fast bootstrapping.
+
+    Score thresholds are chosen per prompt exactly as in evaluate(). For every pair the result
+    stores the HOTA-Temporal and HOTA-Track statistics of that pair at its prompt's chosen
+    thresholds, and its log- and timestamp-level confusion counts. aggregate_components()
+    combines any multiset of pairs into the four metrics.
+    """
+    predictions = _as_tuple_keys(deepcopy(predictions))
+    labels = _as_tuple_keys(deepcopy(labels))
+    missing = set(labels) - set(predictions)
+    if missing:
+        raise KeyError(f"predictions missing {len(missing)} (log, prompt) pairs")
+    if not _contains_tracking(predictions):
+        raise ValueError("pair_components needs predictions with tracked objects")
+
+    labels_f = filter_max_dist(labels, max_range_m)
+    preds_f = filter_max_dist(predictions, max_range_m)
+    if roi_filter is not None:
+        labels_f = roi_filter(labels_f)
+        preds_f = roi_filter(preds_f)
+
+    gt_t = classify_referred_objects(labels_f)
+    pr_t = classify_referred_objects(preds_f)
+    prompts = sorted({_prompt(k) for k in gt_t})
+    gt_by_p = _group_by_prompt(gt_t)
+    pr_by_p = _group_by_prompt(pr_t)
+    gt_f = classify_referred_objects(referred_full_tracks(labels_f))
+    pr_f = classify_referred_objects(referred_full_tracks(preds_f))
+    gt_f_by_p = _group_by_prompt(gt_f)
+    pr_f_by_p = _group_by_prompt(pr_f)
+
+    out: dict[tuple[str, str], dict] = {}
+    for p in prompts:
+        cand = score_thresholds_for_prompt(gt_t, pr_t, p)
+        vals = [
+            hota_by_prompt(_filter_scores(pr_by_p.get(p, {}), {p: cand[ti]}), gt_by_p[p]).get(
+                p, 0.0
+            )
+            for ti in range(NUM_SCORE_THRESHOLDS)
+        ]
+        thr_t = cand[int(np.argmax(vals))]
+        filtered = _filter_scores(pr_by_p.get(p, {}), {p: thr_t})
+        counts = {k: temporal_counts({k: filtered[k]}, {k: gt_by_p[p][k]}) for k in gt_by_p[p]}
+
+        cand_f = score_thresholds_for_prompt(gt_f, pr_f, p)
+        vals_f = [
+            hota_by_prompt(_filter_scores(pr_f_by_p.get(p, {}), {p: cand_f[ti]}), gt_f_by_p[p]).get(
+                p, 0.0
+            )
+            for ti in range(NUM_SCORE_THRESHOLDS)
+        ]
+        thr_f = cand_f[int(np.argmax(vals_f))]
+        filtered_f = _filter_scores(pr_f_by_p.get(p, {}), {p: thr_f})
+
+        for k in gt_by_p[p]:
+            c = counts[k]
+            skipped = p not in c.log
+            out[k] = {
+                "prompt": p,
+                "temporal": _sequence_hota(gt_by_p[p][k], filtered[k], p),
+                "track": _sequence_hota(gt_f_by_p[p][k], filtered_f[k], p),
+                "log": None if skipped else c.log[p].copy(),
+                "timestamp": None if skipped else c.timestamp[p].copy(),
+                "threshold_temporal": float(thr_t),
+                "threshold_track": float(thr_f),
+            }
+    return out
+
+
+def _combine_hota(stats: list[dict]) -> float:
+    tp = sum(r["tp"] for r in stats)
+    fn = sum(r["fn"] for r in stats)
+    fp = sum(r["fp"] for r in stats)
+    ass_num = sum(r["AssA"] * r["tp"] for r in stats)
+    ass = ass_num / np.maximum(1, tp)
+    det = tp / np.maximum(1, tp + fn + fp)
+    return float(np.mean(np.sqrt(det * ass)))
+
+
+def aggregate_components(
+    components: dict[tuple[str, str], dict],
+    log_counts: dict[str, int] | None = None,
+) -> dict[str, float]:
+    """Combine per-pair components into the four metrics (0-100 scale).
+
+    log_counts optionally gives the multiplicity of each log (bootstrap resamples); pairs of
+    logs with multiplicity zero are left out and missing logs count once.
+    """
+    per_prompt: dict[str, dict[str, list]] = {}
+    for (log_id, prompt), c in components.items():
+        mult = 1 if log_counts is None else int(log_counts.get(log_id, 0))
+        if mult <= 0:
+            continue
+        slot = per_prompt.setdefault(
+            prompt, {"temporal": [], "track": [], "log": np.zeros(4), "ts": np.zeros(4)}
+        )
+        for _ in range(mult):
+            slot["temporal"].append(c["temporal"])
+            slot["track"].append(c["track"])
+        if c["log"] is not None:
+            slot["log"] += mult * c["log"]
+            slot["ts"] += mult * c["timestamp"]
+    acc = {m: [] for m in METRICS}
+    for prompt, slot in per_prompt.items():
+        acc["HOTA-Temporal"].append(max(0.0, _combine_hota(slot["temporal"])))
+        acc["HOTA-Track"].append(max(0.0, _combine_hota(slot["track"])))
+        # Balanced accuracy over prompts follows balanced_accuracy_by_prompt; prompts whose
+        # pairs were all ambiguous never enter the counts in temporal_counts, but they are
+        # still prompts of the split, so keep them with the zero-denominator convention.
+        acc["Log BA"].append(balanced_accuracy_by_prompt({prompt: slot["log"]})[prompt])
+        acc["Timestamp BA"].append(balanced_accuracy_by_prompt({prompt: slot["ts"]})[prompt])
+    return {m: 100 * float(np.mean(v)) if v else 0.0 for m, v in acc.items()}

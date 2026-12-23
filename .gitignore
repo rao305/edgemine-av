@@ -1,0 +1,30 @@
+# Local engineering notes (kept local-only)
+AGENTS.md
+WORKFLOW.md
+ROADMAP.md
+CLAUDE.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Data and run outputs
+/data/
+/results/
+/outputs/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

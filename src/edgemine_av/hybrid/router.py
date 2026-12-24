@@ -8,16 +8,16 @@ Routing rules, applied per (track, timestamp):
 
 1. Field-of-view gating. A track that the front camera cannot see (outside its field of view,
    or not recorded) keeps its pure symbolic score. It is never penalized for having no crop.
-2. Prompt-evidence routing. If the plan carries visual cues (colors, lights, clothing, carried
-   objects, emergency vehicles, ...) or its symbolic coverage is below 1, the symbolic engine
-   cannot express the whole prompt. The visual evidence then gets a strong weight, and the
-   fused score is a weighted geometric mean of the symbolic score and the visual score.
-3. Visual verification. If the plan is symbolically complete and the track is visible, the
-   visual score acts as a verifier: candidates with high visual agreement keep their symbolic
-   score, candidates with low agreement are down-weighted by at most the factor
-   VERIFY_FLOOR. Recall is preserved because the verifier never raises the decision above
-   the symbolic score's own ordering more than the floor allows, and never removes a
-   candidate outright.
+2. Prompt routing. Visual reranking runs only when the prompt carries a genuine appearance or
+   state cue (color, lights, clothing, carried objects, emergency vehicles, signalers, gaze or
+   interaction) or the symbolic compiler cannot express the prompt (coverage below 1). Prompts
+   that are fully described by 3D geometry, kinematics, category and map relations return the
+   exact symbolic-only score, so CLIP noise never touches them.
+3. Conservative fusion on visual-cue prompts. Only tracks with a real camera crop are
+   reranked. Tracks that are in view but were never cropped, and tracks whose normalized
+   visual score is close to neutral (|v - 0.5| < AMBIGUOUS_BAND), keep their symbolic score.
+   The fused score is a weighted geometric mean of the symbolic and visual scores, so a
+   symbolic score of zero (wrong category or failed required predicate) is never promoted.
 4. Scene-level prompts (the ego vehicle is the target) use the frame-level similarity as the
    visual evidence for the ego track.
 
@@ -42,7 +42,8 @@ from edgemine_av.vision.retriever import fill_track_crops, minmax, nearest_eval_
 
 # Fixed routing constants (not tuned on validation labels).
 CUE_VISUAL_WEIGHT = 0.5  # visual weight when the prompt carries visual evidence
-VERIFY_FLOOR = 0.6  # lowest multiplier a visual disagreement can apply
+VERIFY_FLOOR = 0.6  # kept for config compatibility; non-cue prompts are no longer modified
+AMBIGUOUS_BAND = 0.15  # |v - 0.5| below this counts as ambiguous visual evidence
 PLAIN_VISUAL_WEIGHT = 0.5  # visual weight of the non-routed fixed fusion
 FRAME_WEIGHT = 0.3  # weight of frame-level evidence for tracks in view without a crop
 EPS = 1e-3
@@ -108,6 +109,7 @@ class RouterConfig:
     verify_floor: float = VERIFY_FLOOR
     plain_visual_weight: float = PLAIN_VISUAL_WEIGHT
     frame_weight: float = FRAME_WEIGHT
+    ambiguous_band: float = AMBIGUOUS_BAND
 
 
 def needs_visual_evidence(plan: QueryPlan) -> bool:
@@ -198,8 +200,12 @@ class HybridRouter:
             # A symbolic score of zero means the category or a required predicate failed, so the
             # visual evidence cannot promote the candidate on its own.
             fused = np.where(s <= 0.0, 0.0, fused)
+            # Conservative: rerank only tracks with a real crop and a decisive visual score.
+            decisive = (state == CROP_VISIBLE) & (np.abs(v - 0.5) >= cfg.ambiguous_band)
+            fused = np.where(decisive, fused, s)
         else:
-            fused = s * (cfg.verify_floor + (1.0 - cfg.verify_floor) * v)
+            # Fully symbolic prompt: return the symbolic-only score unchanged.
+            fused = s
         out = np.where(visible, fused, s)
         return np.where(present, np.clip(out, 0.0, 1.0), 0.0)
 

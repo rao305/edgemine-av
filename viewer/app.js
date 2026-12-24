@@ -155,7 +155,7 @@
     state.clipId = clipId;
     state.images = clip.frames.map((f) => {
       const img = new Image();
-      img.src = "clips/" + clipId + "/" + f.image;
+      img.src = "./clips/" + clipId + "/" + f.image;
       return img;
     });
     await Promise.all(
@@ -631,9 +631,9 @@
 
   async function init() {
     bindEvents();
-    state.manifest = await fetchJson("clips/manifest.json");
+    state.manifest = await fetchJson("./clips/manifest.json");
     const loaded = await Promise.all(
-      state.manifest.clips.map(async (entry) => [entry.clip_id, await fetchJson("clips/" + entry.clip_id + "/clip.json")])
+      state.manifest.clips.map(async (entry) => [entry.clip_id, await fetchJson("./clips/" + entry.clip_id + "/clip.json")])
     );
     loaded.forEach(([id, clip]) => state.clips.set(id, clip));
     el.topbarMeta.innerHTML =

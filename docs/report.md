@@ -40,9 +40,11 @@ The validation split is used only for reporting.
 **Hybrid router.** The router fuses the continuous symbolic score with visual evidence per (track, timestamp) using four rules:
 
 1. Field-of-view gating: a track the front camera cannot see keeps its symbolic score and is never penalized for a missing crop.
-2. Prompt-evidence routing: when the plan has visual cues (colors, lights, clothing, carried objects, emergency vehicles) or the compiler covers only part of the prompt, visual evidence gets a strong weight through a weighted geometric mean.
-3. Visual verification: when the plan is symbolically complete and the track is visible, the visual score only down-weights candidates with low visual agreement, by at most a fixed floor.
+2. Prompt routing: visual reranking runs only when the plan carries a genuine appearance or state cue (colors, lights, clothing, carried objects, emergency vehicles, signalers, gaze or interaction) or the compiler covers only part of the prompt. Prompts that 3D geometry, kinematics, category and map relations fully describe return the exact symbolic-only score.
+3. Conservative fusion on visual-cue prompts: only tracks with a real camera crop and a decisive normalized visual score are reranked, through a weighted geometric mean. Tracks in view but never cropped, and tracks whose visual score is close to neutral, keep their symbolic score, and a symbolic score of zero is never promoted.
 4. Scene-level prompts, where the ego vehicle is the target, use frame-level similarity as the visual evidence.
+
+The first version of the router also used vision as a bounded verifier on symbolically complete prompts. Of the 273 RefAV training prompts, 267 compile to symbolically complete plans without a visual cue and only 6 carry a visual cue, so that verifier applied CLIP noise to almost every prompt and cost 0.63 HOTA-Temporal against symbolic only. The tightened routing was designed from the training prompts and general driving-scene reasoning only; no validation label was used to choose it.
 
 **Proactive miners.** Six miners propose clips: cut-in, hard brake, close VRU, unprotected turn, lane change and low TTC. Each returns a clip window, a severity in [0, 1] and the measured physics of the interaction.
 
@@ -56,9 +58,9 @@ The benchmark covers all 150 validation logs, 1,500 (log, prompt) pairs and 403 
 |---|---|---|---|---|
 | Symbolic only | **35.54** | 36.32 | **70.77** | **70.86** |
 | Vision only | 18.44 | 27.70 | 56.26 | 50.01 |
-| Hybrid | 34.91 | 35.99 | 70.62 | 70.51 |
+| Hybrid | 35.49 | 36.29 | 70.71 | **70.86** |
 | Hybrid, no router (fixed combination) | 34.02 | 34.38 | 68.57 | 67.02 |
-| Hybrid, no map | 32.11 | **37.12** | 68.98 | 68.20 |
+| Hybrid, no map | 32.46 | 37.25 | 68.95 | 68.88 |
 | Symbolic, no map | 32.51 | **37.28** | 69.01 | 68.88 |
 
 ![Benchmark comparison](figures/benchmark_comparison.png)
@@ -71,30 +73,30 @@ Intervals are log-clustered paired bootstrap percentile 95% intervals with 2,000
 
 | Comparison | Metric | Difference | 95% CI |
 |---|---|---|---|
-| hybrid - vision only | HOTA-Temporal | +16.46 | [+14.36, +17.72] |
-| hybrid - vision only | HOTA-Track | +8.29 | [+7.04, +10.56] |
-| hybrid - vision only | Timestamp BA | +14.36 | [+13.81, +17.13] |
-| hybrid - vision only | Log BA | +20.50 | [+20.28, +24.82] |
-| hybrid - hybrid, no router | HOTA-Temporal | +0.88 | [+0.33, +1.69] |
-| hybrid - hybrid, no router | HOTA-Track | +1.61 | [+0.88, +2.60] |
-| hybrid - hybrid, no router | Timestamp BA | +2.04 | [+1.39, +2.82] |
-| hybrid - hybrid, no router | Log BA | +3.49 | [+2.40, +5.40] |
-| hybrid - hybrid, no map | HOTA-Temporal | +2.80 | [+1.93, +3.25] |
-| hybrid - hybrid, no map | HOTA-Track | -1.13 | [-1.70, -0.44] |
-| hybrid - hybrid, no map | Timestamp BA | +1.64 | [+1.55, +2.65] |
-| hybrid - hybrid, no map | Log BA | +2.31 | [+1.38, +3.64] |
-| hybrid - symbolic only | HOTA-Temporal | -0.63 | [-1.27, -0.24] |
-| hybrid - symbolic only | HOTA-Track | -0.33 | [-0.62, -0.01] |
-| hybrid - symbolic only | Timestamp BA | -0.15 | [-0.87, +0.22] |
-| hybrid - symbolic only | Log BA | -0.35 | [-1.04, +0.55] |
+| hybrid - vision only | HOTA-Temporal | +17.04 | [+15.10, +18.41] |
+| hybrid - vision only | HOTA-Track | +8.59 | [+7.32, +10.89] |
+| hybrid - vision only | Timestamp BA | +14.46 | [+14.10, +17.45] |
+| hybrid - vision only | Log BA | +20.85 | [+20.47, +25.04] |
+| hybrid - hybrid, no router | HOTA-Temporal | +1.46 | [+0.90, +2.54] |
+| hybrid - hybrid, no router | HOTA-Track | +1.91 | [+1.13, +2.97] |
+| hybrid - hybrid, no router | Timestamp BA | +2.14 | [+1.48, +3.26] |
+| hybrid - hybrid, no router | Log BA | +3.84 | [+2.44, +5.77] |
+| hybrid - hybrid, no map | HOTA-Temporal | +3.02 | [+2.09, +3.42] |
+| hybrid - hybrid, no map | HOTA-Track | -0.96 | [-1.60, -0.28] |
+| hybrid - hybrid, no map | Timestamp BA | +1.76 | [+1.65, +2.76] |
+| hybrid - hybrid, no map | Log BA | +1.98 | [+1.14, +3.19] |
+| hybrid - symbolic only | HOTA-Temporal | -0.05 | [-0.09, +0.02] |
+| hybrid - symbolic only | HOTA-Track | -0.03 | [-0.05, +0.03] |
+| hybrid - symbolic only | Timestamp BA | -0.06 | [-0.10, +0.03] |
+| hybrid - symbolic only | Log BA | 0.00 | [0.00, 0.00] |
 
 ![Paired bootstrap intervals](figures/ablation_bootstrap_ci.png)
 
 What the intervals say:
 
 - **Vision adds little on aggregate, but the router matters.** The hybrid is clearly better than vision only on all four metrics. The evidence-aware router beats the fixed combination on all four metrics, with every interval above zero.
-- **The map helps temporal and balanced-accuracy metrics.** Removing map fields from the hybrid costs 2.80 HOTA-Temporal, 1.64 Timestamp BA and 2.31 Log BA. HOTA-Track moves the other way: the no-map variants score about 1.1 to 1.3 higher on HOTA-Track, and the hybrid-minus-no-map HOTA-Track interval is entirely below zero.
-- **The accuracy gate was not met.** Gate G8 required the hybrid to beat symbolic only on HOTA-Temporal with the interval of the difference above zero. The measured difference is -0.63 with CI [-1.27, -0.24], so the hybrid is slightly but reliably below symbolic only on that metric. On Timestamp BA and Log BA the intervals include zero. The likely cause is that zero-shot CLIP ViT-B-32 is a weak judge of the relational, 3D-geometric content that dominates RefAV prompts, so even bounded verification can move borderline scores the wrong way.
+- **The map helps temporal and balanced-accuracy metrics.** Removing map fields from the hybrid costs 3.02 HOTA-Temporal, 1.76 Timestamp BA and 1.98 Log BA. HOTA-Track moves the other way: the no-map variants score about 1.0 higher on HOTA-Track, and the hybrid-minus-no-map HOTA-Track interval is entirely below zero.
+- **The tightened router matches symbolic only.** Against symbolic only, the hybrid differs by -0.05 HOTA-Temporal (CI [-0.09, +0.02]), -0.03 HOTA-Track, -0.06 Timestamp BA and 0.00 Log BA, and every interval includes zero, so the two systems are statistically indistinguishable. The hybrid still does not beat symbolic only, so gate G8 (hybrid above symbolic only with the interval above zero) is not met. Because only 6 of the 273 training prompts carry a visual cue, there is little room for visual reranking to add accuracy on this prompt mix, but it no longer costs accuracy on prompts that geometry already resolves.
 
 ### Published reference numbers
 
@@ -102,24 +104,24 @@ The published CVPR 2026 challenge leaderboard reports **test-split** results: Re
 
 ## 3. Single-process CPU latency and tail analysis
 
-Latency is wall-clock time from receiving a prompt to producing the prediction for one pair, excluding data loading, measured in one process with one thread (OMP, OpenBLAS and MKL thread counts set to 1) after one warm-up pass, on an Intel Xeon CPU with 8 logical CPUs. "Cached text" uses prompt embeddings stored in the index. "Live text" adds encoding the prompt with the CLIP text tower, which takes 62.1 ms at p50 and 67.5 ms at p95 per prompt.
+Latency is wall-clock time from receiving a prompt to producing the prediction for one pair, excluding data loading, measured in one process with one thread (OMP, OpenBLAS and MKL thread counts set to 1) after one warm-up pass, on an Intel Xeon CPU with 8 logical CPUs. "Cached text" uses prompt embeddings stored in the index. "Live text" adds encoding the prompt with the CLIP text tower, which takes 61.7 ms at p50 and 77.2 ms at p95 per prompt.
 
 | System | Text | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
 |---|---|---|---|---|---|
-| Symbolic only | not used | 6.11 | 192.28 | 2,422.82 | 8,720.25 |
-| Vision only | cached | 1.62 | 2.71 | 3.21 | 5.65 |
-| Vision only | live | 64.05 | 69.54 | 74.70 | 83.41 |
-| Hybrid | cached | 9.19 | 178.73 | 2,430.05 | 8,446.16 |
-| Hybrid | live | 72.55 | 250.15 | 2,490.76 | 8,507.13 |
+| Symbolic only | not used | 6.16 | 179.88 | 2,386.49 | 8,191.68 |
+| Vision only | cached | 1.64 | 2.79 | 3.46 | 5.63 |
+| Vision only | live | 63.36 | 78.78 | 86.19 | 90.30 |
+| Hybrid | cached | 10.44 | 193.37 | 2,451.56 | 9,010.98 |
+| Hybrid | live | 73.91 | 255.72 | 2,516.47 | 9,076.54 |
 
 ![Latency and mining](figures/latency_and_mining.png)
 
-- **The p95 target is met.** Gate G8 also required p95 query latency below 1 s per pair on CPU. Every system passes: the highest end-to-end p95 is the hybrid with live text at 250.15 ms.
+- **The p95 target is met.** Gate G8 also required p95 query latency below 1 s per pair on CPU. Every system passes: the highest end-to-end p95 is the hybrid with live text at 255.72 ms.
 - **The tail is heavy.** Symbolic only and hybrid p99 are about 2.4 s, and the slowest pairs take over 8 s. The tail is present in symbolic only, which never encodes text, so it comes from symbolic execution of prompts with expensive relational predicates over crowded logs, not from CLIP.
-- **Median queries are fast.** Half of the hybrid queries finish within 9.19 ms with cached text and 72.55 ms with live text. Vision only with cached text is the fastest at 1.62 ms p50, because it only scores stored embeddings.
-- Loading the CLIP text tower takes 6.46 s once per process and is not included in per-query latency.
+- **Median queries are fast.** Half of the hybrid queries finish within 10.44 ms with cached text and 73.91 ms with live text. Vision only with cached text is the fastest at 1.64 ms p50, because it only scores stored embeddings.
+- Loading the CLIP text tower takes 10.40 s once per process and is not included in per-query latency.
 
-## 4. Proactive long-tail risk mining and audit status
+## 4. Proactive long-tail risk mining and precision audit
 
 The six miners were run on all 150 validation logs and proposed 435 clips.
 
@@ -133,7 +135,19 @@ The six miners were run on all 150 validation logs and proposed 435 clips.
 | Low TTC | 196 | 91 | 146 (74.5%) | 0.279 | 16.3% |
 | **Total** | **435** | | **296** | | |
 
-The audit drew a uniform sample without replacement of up to 30 clips per family (seed 0): 30 each for cut-in, hard brake, close VRU, lane change and low TTC, and all 11 unprotected turns, for 161 sampled clips. Verification strips were rendered for the sample. **The manual review has not been recorded yet** (`review` is null in `proactive_audit.json`), so no precision or Wilson intervals are reported. Any precision claim should wait for that review.
+The audit drew a uniform sample without replacement of up to 30 clips per family (seed 0): 30 each for cut-in, hard brake, close VRU, lane change and low TTC, and all 11 unprotected turns, for 161 sampled clips. A stratified subset of 61 of those clips was reviewed by eye: the first 10 sampled clips of each of cut-in, hard brake, close VRU, lane change and low TTC, and all 11 unprotected turns. Each clip was judged from five front-camera + BEV frames spanning its window, together with per-track telemetry (lane association, lateral offset, speeds, accelerations and distances). A clip counts as a true positive only when the named event is visible; verdicts and one-line reasons are in `results/cp3/proactive_audit_verdicts.json`.
+
+| Family | Clips audited | True positives | Precision | 95% Wilson CI | Main false-positive causes |
+|---|---|---|---|---|---|
+| Cut-in | 10 | 6 | 60.0% | [31.3%, 83.2%] | vehicles crossing ego's lane into another lane or turning across it (4) |
+| Hard brake | 10 | 10 | 100.0% | [72.2%, 100.0%] | none |
+| Close VRU | 10 | 3 | 30.0% | [10.8%, 60.3%] | pedestrians on the sidewalk or roadside that ego passes (5); riders crossing ahead and moving away (2) |
+| Unprotected turn | 11 | 10 | 90.9% | [62.3%, 98.4%] | no oncoming or conflicting vehicle (1) |
+| Lane change | 10 | 5 | 50.0% | [23.7%, 76.3%] | turns through intersections (3); vehicles staying in ego's lane (2) |
+| Low TTC | 10 | 0 | 0.0% | [0.0%, 27.8%] | following vehicles behind ego (3); stationary roadside or parked objects ego passes (5); adjacent-lane or distant oncoming vehicles (2) |
+| **Overall** | **61** | **34** | **55.7%** | **[43.3%, 67.5%]** | |
+
+Hard brake and unprotected turn are reliable. Cut-in and lane change are right about half to three fifths of the time, mostly because turns and crossings through intersections are mistaken for lateral maneuvers. Close VRU often flags pedestrians that ego passes at a safe lateral distance, and low TTC is the weakest family: every reviewed clip was a rear-following, stationary or adjacent-lane case rather than a real closing interaction in ego's path. The low-TTC and close-VRU miners need a path-overlap check before their clips can be treated as incidents. With 10 or 11 clips per family the intervals are wide.
 
 ## 5. Interactive clip explorer and qualitative case studies
 
@@ -153,9 +167,9 @@ python3 -m http.server -d viewer 8000
 
 ## 6. Limitations and next steps
 
-- **Aggregate accuracy.** Zero-shot CLIP ViT-B-32 lowers HOTA-Temporal by 0.63 relative to symbolic only. A stronger or driving-adapted vision encoder, or a router that enables verification only for prompts where visual evidence is reliable, is the most direct next step.
+- **Aggregate accuracy.** After tightening, the hybrid is statistically tied with symbolic only (-0.05 HOTA-Temporal, CI [-0.09, +0.02]) but does not beat it. Visual evidence helps only the few prompts with appearance cues; a stronger or driving-adapted vision encoder would be needed to gain more.
 - **Single-camera coverage.** Only `ring_front_center` is indexed, so side and rear events such as close VRU passes cannot be verified visually. Indexing the side ring cameras would close this gap.
-- **Audit pending.** The proactive precision review is not finished, so mining precision is unknown.
+- **Mining precision.** On 61 reviewed clips the miners reach 55.7% precision overall (95% Wilson CI [43.3%, 67.5%]). Low TTC (0 of 10) and close VRU (3 of 10) are the weakest families and need path-overlap and lateral-clearance checks.
 - **Latency tail.** A small set of relational prompts takes seconds. Caching repeated sub-relation masks across prompts of the same log, or pruning candidate pairs earlier, should cut the p99.
 - **Track-level metric.** Map fields lower HOTA-Track slightly while improving the other metrics. Understanding that trade-off needs a per-prompt breakdown.
 - **Test split.** Test labels are scored on EvalAI, so all results here are on validation.

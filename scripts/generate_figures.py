@@ -407,10 +407,10 @@ def forest_figure(bench: dict, out: Path) -> None:
     )
 
     comps = [
-        ("hybrid_minus_vision_only", "hybrid - vision only"),
-        ("hybrid_minus_hybrid_no_router", "hybrid - hybrid, no router"),
-        ("hybrid_minus_hybrid_no_map", "hybrid - hybrid, no map"),
-        ("hybrid_minus_symbolic_only", "hybrid - symbolic only"),
+        ("hybrid - vision_only", "hybrid - vision only"),
+        ("hybrid - hybrid_no_router", "hybrid - hybrid, no router"),
+        ("hybrid - hybrid_no_map", "hybrid - hybrid, no map"),
+        ("hybrid - symbolic_only", "hybrid - symbolic only"),
     ]
     comparisons = pb["comparisons"]
     label_font = font(15)

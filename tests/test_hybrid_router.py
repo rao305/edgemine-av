@@ -53,34 +53,45 @@ def test_out_of_fov_tracks_keep_symbolic_score():
         np.testing.assert_allclose(out, sym)
 
 
-def test_visual_cue_queries_weight_visual_evidence_strongly():
+def test_visual_cue_queries_rerank_with_visual_evidence():
     sym = [0.8, 0.8]
     vis = [0.95, 0.05]
     state = [CROP_VISIBLE, CROP_VISIBLE]
     cue_out = fuse(sym, vis, state, CUES)
-    ver_out = fuse(sym, vis, state, COMPLETE)
-    # disagreement costs more when the prompt needs visual evidence
-    assert cue_out[1] < ver_out[1]
-    assert cue_out[0] > cue_out[1]
-    # agreement keeps a high score
+    # agreement raises the score, disagreement lowers it
     assert cue_out[0] > 0.8
+    assert cue_out[1] < 0.8
+    assert cue_out[0] > cue_out[1]
 
 
-def test_verification_downweights_disagreement_but_bounds_the_drop():
-    cfg = RouterConfig()
-    sym = [0.9, 0.9, 0.9]
-    vis = [1.0, 0.5, 0.0]
-    state = [CROP_VISIBLE] * 3
-    out = fuse(sym, vis, state, COMPLETE, cfg)
-    assert out[0] == pytest.approx(0.9)
-    assert out[0] > out[1] > out[2]
-    assert out[2] == pytest.approx(0.9 * cfg.verify_floor)
-    assert np.all(out <= np.asarray(sym) + 1e-12)
+def test_fully_symbolic_prompts_keep_exact_symbolic_score():
+    sym = [0.9, 0.9, 0.4, 0.0]
+    vis = [1.0, 0.0, 0.0, 1.0]
+    state = [CROP_VISIBLE, CROP_VISIBLE, IN_FOV, CROP_VISIBLE]
+    out = fuse(sym, vis, state, COMPLETE)
+    np.testing.assert_array_equal(out, np.asarray(sym))
 
 
-def test_in_fov_without_crop_is_treated_as_visible():
-    out = fuse([0.9], [0.0], [IN_FOV], COMPLETE)
-    assert out[0] < 0.9
+def test_cue_prompt_in_fov_without_crop_keeps_symbolic_score():
+    out = fuse([0.9, 0.3], [0.0, 1.0], [IN_FOV, IN_FOV], CUES)
+    np.testing.assert_array_equal(out, [0.9, 0.3])
+
+
+def test_cue_prompt_with_ambiguous_visual_keeps_symbolic_score():
+    band = RouterConfig().ambiguous_band
+    out = fuse([0.9, 0.6], [0.5, 0.5 + band / 2], [CROP_VISIBLE, CROP_VISIBLE], CUES)
+    np.testing.assert_array_equal(out, [0.9, 0.6])
+
+
+def test_cue_prompt_never_promotes_zero_symbolic_score():
+    out = fuse([0.0], [1.0], [CROP_VISIBLE], CUES)
+    assert out[0] == 0.0
+
+
+def test_low_coverage_prompt_uses_visual_evidence():
+    partial = QueryPlan(prompt="x", target_category="ANY", symbolic_coverage=0.5)
+    out = fuse([0.8], [0.05], [CROP_VISIBLE], partial)
+    assert out[0] < 0.8
 
 
 def test_ablation_use_visual_false_returns_symbolic():

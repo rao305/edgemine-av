@@ -6,11 +6,6 @@ Local, zero-API-cost long-tail scenario mining and incident triage on real Argov
 
 EdgeMine AV answers natural-language scenario queries such as "bicycle facing toward moving traffic" on the RefAV validation split, and mines six long-tail risk families without any query: cut-in, hard brake, close VRU, unprotected turn, lane change and low TTC. Every result becomes a triage card with measured physics. A deterministic grammar compiles prompts and a local OpenCLIP ViT-B-32 index supplies visual evidence, so nothing calls an external API.
 
-<p align="center">
-  <img src="docs/figures/demo_cut_in.gif" width="49%" alt="Proactive cut-in clip: front-center camera with projected 3D boxes and synced bird's-eye view">
-  <img src="docs/figures/demo_refav_bicycle.gif" width="49%" alt="RefAV query clip for bicycle facing toward moving traffic">
-</p>
-
 ## How it works
 
 ```mermaid
